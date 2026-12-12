@@ -2363,3 +2363,66 @@ module_exit(zs_exit);
 
 MODULE_LICENSE("Dual BSD/GPL");
 MODULE_AUTHOR("Nitin Gupta <ngupta@vflare.org>");
+
+/* EVONIX: standard zsmalloc exports for vendor modules (e.g. node_cache.ko) */
+#ifdef CONFIG_EVONIX_OPLUS_HYBRIDSWAP_BUILTIN
+struct zs_pool *zs_create_pool(const char *name)
+{
+	return zs_create_pool_oplus(name);
+}
+EXPORT_SYMBOL_GPL(zs_create_pool);
+
+void zs_destroy_pool(struct zs_pool *pool)
+{
+	zs_destroy_pool_oplus(pool);
+}
+EXPORT_SYMBOL_GPL(zs_destroy_pool);
+
+unsigned long zs_malloc(struct zs_pool *pool, size_t size, gfp_t gfp)
+{
+	return zs_malloc_oplus(pool, size, gfp);
+}
+EXPORT_SYMBOL_GPL(zs_malloc);
+
+void zs_free(struct zs_pool *pool, unsigned long handle)
+{
+	zs_free_oplus(pool, handle);
+}
+EXPORT_SYMBOL_GPL(zs_free);
+
+void *zs_map_object(struct zs_pool *pool, unsigned long handle, enum zs_mapmode mm)
+{
+	return zs_map_object_oplus(pool, handle, mm);
+}
+EXPORT_SYMBOL_GPL(zs_map_object);
+
+void zs_unmap_object(struct zs_pool *pool, unsigned long handle)
+{
+	zs_unmap_object_oplus(pool, handle);
+}
+EXPORT_SYMBOL_GPL(zs_unmap_object);
+
+unsigned long zs_get_total_pages(struct zs_pool *pool)
+{
+	return zs_get_total_pages_oplus(pool);
+}
+EXPORT_SYMBOL_GPL(zs_get_total_pages);
+
+size_t zs_huge_class_size(struct zs_pool *pool)
+{
+	return zs_huge_class_size_oplus(pool);
+}
+EXPORT_SYMBOL_GPL(zs_huge_class_size);
+
+unsigned long zs_compact(struct zs_pool *pool)
+{
+	return zs_compact_oplus(pool);
+}
+EXPORT_SYMBOL_GPL(zs_compact);
+
+void zs_pool_stats(struct zs_pool *pool, struct zs_pool_stats *stats)
+{
+	zs_pool_stats_oplus(pool, stats);
+}
+EXPORT_SYMBOL_GPL(zs_pool_stats);
+#endif

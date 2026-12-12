@@ -223,6 +223,7 @@ static int backing(uint64_t bytes) {
         errno = ENOTSUP;
         return -1;
     }
+    unlink(BACKING);
     int fd = open(BACKING, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0)
         return -1;
@@ -350,23 +351,45 @@ int main(int argc, char **argv) {
         return 0;
     }
     // Honour the ColorOS RAM Expansion selection; publish success only after binding.
-    char selected[PROP_VALUE_MAX], flag[PROP_VALUE_MAX];
+    const bool is_12g_plus = p.ram_gb >= 12;
+    const char *cfg_str = is_12g_plus ? "4,8,12" : "4,6,8";
+    const unsigned levels[3] = {4, is_12g_plus ? 8u : 6u, is_12g_plus ? 12u : 8u};
+    prop("persist.sys.oplus.nandswap.cfg", cfg_str);
+    prop("persist.sys.oplus.nandswap.storage.min", "15");
+
+    char selected[PROP_VALUE_MAX], flag[PROP_VALUE_MAX], level[PROP_VALUE_MAX];
     getprop("persist.sys.oplus.nandswap.swapsize", selected);
+    getprop("persist.sys.oplus.nandswap.lvl", level);
     getprop("persist.sys.oplus.nandswap", flag);
     unsigned gb = 0;
     bool requested = !strcmp(flag, "true") && p.enable;
-    if (requested && !selected[0]) {
-        char level[PROP_VALUE_MAX];
-        unsigned index = 2;
-        getprop("persist.sys.oplus.nandswap.lvl", level);
-        if (level[0] && (number(level, &index) || index > 2))
-            return fail(1006, "RAM expansion level");
-        snprintf(selected, sizeof(selected), "%u", (unsigned[]){4, 6, 8}[index]);
-        if (prop("persist.sys.oplus.nandswap.swapsize", selected))
-            return fail(1006, "default expansion choice");
+    if (requested) {
+        unsigned index = 0;
+        if (level[0] && !number(level, &index) && index <= 2) {
+            // ColorOS Settings updates persist.sys.oplus.nandswap.lvl (0/1/2).
+            // Always map lvl -> levels[index] so 4/8/12GB selection applies on reboot!
+            snprintf(selected, sizeof(selected), "%u", levels[index]);
+            prop("persist.sys.oplus.nandswap.swapsize", selected);
+        } else if (!selected[0]) {
+            snprintf(selected, sizeof(selected), "%u", levels[2]);
+            if (prop("persist.sys.oplus.nandswap.swapsize", selected))
+                return fail(1006, "default expansion choice");
+        }
     }
-    if (requested && (number(selected, &gb) || (gb != 4 && gb != 6 && gb != 8)))
-        return fail(1006, "RAM expansion selection");
+    if (requested) {
+        if (number(selected, &gb))
+            return fail(1006, "RAM expansion selection");
+        if (gb >= 1024 && (gb % 1024) == 0) {
+            gb /= 1024;
+            snprintf(selected, sizeof(selected), "%u", gb);
+            prop("persist.sys.oplus.nandswap.swapsize", selected);
+        }
+        bool valid = is_12g_plus
+            ? (gb == 4 || gb == 6 || gb == 8 || gb == 12)
+            : (gb == 4 || gb == 6 || gb == 8);
+        if (!valid)
+            return fail(1006, "RAM expansion selection");
+    }
     int a = active();
     if (a < 0)
         return fail(1008, "swap state");
@@ -413,7 +436,7 @@ int main(int argc, char **argv) {
         prop("persist.sys.oplus.hybridswap_app_uid_memcg", "true"))
         return fail(1008, "publish verified state");
     if (prop("persist.sys.oplus.nandswap.swapsize.curr", selected) ||
-        prop("persist.sys.oplus.nandswap.cfg", "4,6,8") ||
+        prop("persist.sys.oplus.nandswap.cfg", cfg_str) ||
         prop("persist.sys.oplus.nandswap.storage.min", "15"))
         return fail(1008, "publish capacity");
     puts("Native NANDSwap enabled; pinned direct-I/O backing verified.");
